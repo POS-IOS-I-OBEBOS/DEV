@@ -1,6 +1,8 @@
 """Точка входа в симулятор разработки игр."""
 
 import argparse
+import json
+import random
 
 from game_dev_simulator.core import (
     Employee,
@@ -9,8 +11,7 @@ from game_dev_simulator.core import (
     GameStudio,
     MarketTrend,
 )
-from game_dev_simulator.ui import GameCLI, GamePygameUI
-from game_dev_simulator.ui.theme import DEFAULT_THEME, Theme
+from game_dev_simulator.ui import GameCLI
 
 
 def build_default_simulation() -> GameSimulation:
@@ -69,18 +70,34 @@ def main() -> None:
     """Собирает конфигурацию студии и запускает выбранный интерфейс."""
 
     parser = argparse.ArgumentParser(description="Game Dev Simulator")
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--gui",
         action="store_true",
         help="Запустить красивый pygame интерфейс вместо текстового меню",
     )
+    mode.add_argument("--weeks", type=int, help="Run N weeks and print JSON")
+    parser.add_argument("--seed", type=int, help="Random seed for simulation events")
     args = parser.parse_args()
+    if args.weeks is not None and args.weeks < 1:
+        parser.error("--weeks must be positive")
+    if args.seed is not None:
+        random.seed(args.seed)
 
     simulation = build_default_simulation()
 
-    if args.gui:
-        theme: Theme = DEFAULT_THEME
-        GamePygameUI(simulation, theme=theme).run()
+    if args.weeks is not None:
+        for _ in range(args.weeks):
+            simulation.run_step()
+        print(json.dumps(simulation.get_state_summary()))
+    elif args.gui:
+        try:
+            from game_dev_simulator.ui import DEFAULT_THEME, GamePygameUI
+        except ModuleNotFoundError as exc:
+            if exc.name != "pygame":
+                raise
+            parser.error("Install the GUI with python -m pip install pygame")
+        GamePygameUI(simulation, theme=DEFAULT_THEME).run()
     else:
         GameCLI(simulation).run()
 

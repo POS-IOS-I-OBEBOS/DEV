@@ -1,61 +1,54 @@
-# Game Dev Simulator (Python)
+# Game Dev Simulator
 
-Небольшой учебный симулятор управления инди-студией. В проекте есть базовые модели
-(студия, сотрудники, проекты, рыночные тренды), недельный игровой цикл, текстовый
-CLI и обновлённый визуальный интерфейс на pygame в стиле дашборда менеджера студии.
+Run an indie studio one week at a time. Hire a team, assign projects and see how salaries, market trends and random events affect a release. The text menu and the optional Pygame dashboard are in Russian. The JSON interface uses English keys.
 
-## Возможности
-- Недельная симуляция через `GameSimulation` (зарплаты, прогресс проектов,
-  события, релизы, тренды рынка).
-- Текстовый интерфейс `GameCLI` для управления студией: найм/увольнение, создание
-  проектов, назначение сотрудников, отчёты, сохранение/загрузка.
-- Визуальный интерфейс `GamePygameUI` с карточками сотрудников и проектов,
-  логом событий, модальными окнами (найм, новые проекты) и авто-симуляцией.
-- JSON-сохранения состояния (студия, проекты, сотрудники, баланс) через
-  `save_game` / `load_game`.
-- Базовые юнит-тесты на встроенном `unittest`.
+[Русская инструкция](README.ru.md) · [Contributing](CONTRIBUTING.md) · [14-second simulation demo](docs/DEV-Demo.mp4) · [MIT](LICENSE)
 
-## Требования
-- Python 3.10+
-- Для pygame-UI нужен `pygame` (в CLI-режиме внешние зависимости не требуются):
+## Reproduce a year in one command
 
-```bash
-pip install pygame
+From the repository root, use Python 3.10+ with no third-party packages. On Windows replace `python` with `py -3` if needed.
+
+```sh
+python -m game_dev_simulator.main --weeks 52 --seed 42
 ```
 
-## Запуск
-Перейдите в корень репозитория и выполните одну из команд:
+The default studio starts with three employees and one project. After 52 steps, the calendar points to week 1 of year 2. A sample run on Python 3.12 ended with 287977 cash, reputation 3 and RPG Dream released. These are simulation values. Reuse the same Python and project versions when comparing seeded runs.
 
-- Текстовый интерфейс (по умолчанию):
-  ```bash
-  python -m game_dev_simulator.main
-  ```
-- Визуальный интерфейс на pygame (красивый дашборд):
-  ```bash
-  python -m game_dev_simulator.main --gui
-  ```
+## Compare runs in Python
 
-### Управление
-- CLI: используйте пункты меню, чтобы продвигать недели, управлять сотрудниками
-  и проектами, сохранять/загружать игру (`save/game_save.json`).
-- Pygame: кнопки в правой панели для действий, `Space/Enter` — следующая неделя,
-  `Esc`/`Q` — выход, прокрутка списков колесом мыши, выбор сотрудника/проекта по
-  клику.
+```python
+import json
+import subprocess
+import sys
 
-### Визуальный интерфейс
-- Верхняя панель — студия, год/неделя, деньги и репутация.
-- Левая колонка — карточки сотрудников с зарплатами и усталостью (скролл).
-- Центр — проекты с прогресс-барами и статусами.
-- Правая колонка — действия (неделя, авто-симуляция, найм/увольнение,
-  новые проекты, назначение на проект, сохранение/загрузка, выход).
-- Нижняя панель — лог событий (релизы, найм, неделя и т.д.).
+for seed in range(5):
+    report = subprocess.check_output([
+        sys.executable, "-m", "game_dev_simulator.main",
+        "--weeks", "52", "--seed", str(seed),
+    ])
+    state = json.loads(report)
+    print(seed, state["cash"], state["finished_projects"])
+```
 
-## Сохранения
-- Сохранить: пункт «5) Сохранить игру» в `GameCLI`.
-- Загрузить: пункт «6) Загрузить игру» (файл по умолчанию — `save/game_save.json`).
+## Play
 
-## Тесты
-Запустите юнит-тесты командой:
-```bash
+```sh
+python -m game_dev_simulator.main
+```
+
+Choose 1 to advance, 4 for a report, 5 to save, 6 to load or 0 to quit. The interactive game saves to `save/game_save.json`. Batch runs start fresh and do not overwrite saves.
+
+For the graphical interface install Pygame in your active environment.
+
+```sh
+python -m pip install pygame
+python -m game_dev_simulator.main --gui
+```
+
+## Test
+
+```sh
 python -m unittest discover -s game_dev_simulator/tests
 ```
+
+The entry point tests disable site packages to catch accidental GUI dependencies. To experiment with scoring and revenue, start with `game_dev_simulator/core/balance.py`. The weekly update order lives in `game_dev_simulator/core/simulation.py`.
