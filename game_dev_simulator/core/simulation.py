@@ -24,7 +24,10 @@ class GameSimulation:
         studio: GameStudio,
         market_trend: MarketTrend | None = None,
         balance_config: BalanceConfig | None = None,
+        *,
+        seed: int | None = None,
     ) -> None:
+        self.rng = random.Random(seed)
         self.studio = studio
         self.current_week = 1
         self.current_year = 1
@@ -41,19 +44,27 @@ class GameSimulation:
         self._check_releases()
         self._advance_calendar()
 
-    def release_game(self, project: GameProject) -> None:
+    def release_game(self, project: GameProject) -> dict[str, object]:
         """Релиз проекта: расчёт продаж, рост репутации и перенос в архив."""
 
         base_price = 30
         market_size = 50_000
 
         score = calculate_game_score(
-            project, market_trend=self.market_trend, studio=self.studio, config=self.balance_config
+            project,
+            market_trend=self.market_trend,
+            studio=self.studio,
+            config=self.balance_config,
+            rng=self.rng,
         )
         revenue = calculate_sales(
-            score, base_price=base_price, market_size=market_size, config=self.balance_config
+            score,
+            base_price=base_price,
+            market_size=market_size,
+            config=self.balance_config,
+            rng=self.rng,
         )
-        reviews = generate_reviews(score)
+        reviews = generate_reviews(score, rng=self.rng)
         reputation_gain = max(1, int(score // 20))
 
         self.studio.cash += revenue
@@ -81,10 +92,16 @@ class GameSimulation:
         """Сериализует текущее состояние симуляции в словарь."""
 
         employees_data = [self._employee_to_dict(emp) for emp in self.studio.employees]
-        projects_data = [self._project_to_dict(project, employees_data) for project in self.studio.projects]
-        finished_data = [self._project_to_dict(project, employees_data) for project in self.studio.finished_projects]
+        indices = {id(emp): i for i, emp in enumerate(self.studio.employees)}
+        projects_data = [
+            self._project_to_dict(project, indices) for project in self.studio.projects
+        ]
+        finished_data = [
+            self._project_to_dict(project, indices) for project in self.studio.finished_projects
+        ]
 
         return {
+            "rng_state": self.rng.getstate(),
             "current_week": self.current_week,
             "current_year": self.current_year,
             "balance_config": self.balance_config.as_dict(),
@@ -107,7 +124,9 @@ class GameSimulation:
         """Восстанавливает симуляцию из сериализованной структуры."""
 
         studio_data = data.get("studio", {})
-        employees = [cls._employee_from_dict(emp_data) for emp_data in studio_data.get("employees", [])]
+        employees = [
+            cls._employee_from_dict(emp_data) for emp_data in studio_data.get("employees", [])
+        ]
         studio = GameStudio(
             name=str(studio_data.get("name", "Unnamed Studio")),
             cash=int(studio_data.get("cash", 0)),
@@ -135,6 +154,10 @@ class GameSimulation:
         )
 
         simulation = cls(studio=studio, market_trend=market_trend, balance_config=balance_config)
+        # Legacy saves have no RNG checkpoint. Never modify the process-wide RNG.
+        if "rng_state" in data:
+            version, internal, gaussian = data["rng_state"]
+            simulation.rng.setstate((version, tuple(internal), gaussian))
         simulation.current_week = int(data.get("current_week", 1))
         simulation.current_year = int(data.get("current_year", 1))
         return simulation
@@ -150,14 +173,18 @@ class GameSimulation:
 
         total_salary = 0
         for employee in self.studio.employees:
-            fallback = role_base_salary.get(employee.role, self.balance_config.base_salary_programmer)
+            fallback = role_base_salary.get(
+                employee.role, self.balance_config.base_salary_programmer
+            )
             total_salary += employee.salary or fallback
         self.studio.cash -= total_salary
 
     def _advance_projects(self) -> None:
         for project in list(self.studio.projects):
             if project.status == "in_dev":
-                project.advance_week(trend=self.market_trend, fatigue_increase=self.balance_config.fatigue_per_week)
+                project.advance_week(
+                    trend=self.market_trend, fatigue_increase=self.balance_config.fatigue_per_week
+                )
 
         self._recover_idle_employees()
 
@@ -183,13 +210,13 @@ class GameSimulation:
             project.progress = min(100.0, project.progress + bonus * 2)
 
     def _process_random_events(self) -> None:
-        roll = random.random()
-        if roll > self.balance_config.event_chance_per_week:
+        roll = self.rng.random()
+        if roll >= self.balance_config.event_chance_per_week:
             return
 
-        event_roll = random.random()
+        event_roll = self.rng.random()
         if event_roll < 0.4 and self.studio.employees:
-            sick_employee = random.choice(self.studio.employees)
+            sick_employee = self.rng.choice(self.studio.employees)
             sick_employee.fatigue = min(100, sick_employee.fatigue + 20)
             event = GameEvent(name="Болезнь сотрудника", effect=-(sick_employee.salary or 10))
             self._apply_event_effect(event)
@@ -242,19 +269,10 @@ class GameSimulation:
         )
 
     @staticmethod
-    def _project_to_dict(project: GameProject, employees_data: List[Dict[str, object]]) -> Dict[str, object]:
-        assigned_indices: List[int] = []
-        for employee in project.assigned_employees:
-            try:
-                idx = next(
-                    i
-                    for i, data in enumerate(employees_data)
-                    if data.get("name") == employee.name and data.get("role") == employee.role
-                )
-            except StopIteration:
-                continue
-            assigned_indices.append(idx)
-
+    def _project_to_dict(project: GameProject, indices: dict[int, int]) -> Dict[str, object]:
+        assigned_indices = [
+            indices[id(emp)] for emp in project.assigned_employees if id(emp) in indices
+        ]
         return {
             "title": project.title,
             "genre": project.genre,
@@ -288,4 +306,3 @@ class GameSimulation:
             if isinstance(idx, int) and 0 <= idx < len(employees):
                 project.assigned_employees.append(employees[idx])
         return project
-

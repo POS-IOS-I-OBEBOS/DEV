@@ -68,6 +68,8 @@ def calculate_game_score(
     market_trend: MarketTrend,
     studio: GameStudio,
     config: BalanceConfig | None = None,
+    *,
+    rng: random.Random | None = None,
 ) -> float:
     """Вычисляет итоговый «оценочный балл» игры.
 
@@ -96,13 +98,15 @@ def calculate_game_score(
     )
     reputation_factor = 1 + studio.reputation * 0.02
 
-    random_jitter = random.uniform(-config.random_score_deviation, config.random_score_deviation)
+    random_jitter = (rng or random).uniform(
+        -config.random_score_deviation, config.random_score_deviation
+    )
     score = avg_quality * genre_multiplier * platform_multiplier * reputation_factor
     score = max(0.0, min(100.0, score + random_jitter))
     return score
 
 
-def generate_reviews(score: float) -> List[str]:
+def generate_reviews(score: float, *, rng: random.Random | None = None) -> List[str]:
     """Генерирует набор коротких отзывов в стиле игровых СМИ."""
 
     negative_pool = [
@@ -131,15 +135,20 @@ def generate_reviews(score: float) -> List[str]:
     else:
         pool = positive_pool
 
-    review_count = random.randint(3, 7)
+    review_count = (rng or random).randint(3, 7)
     # Чтобы не повторяться, расширяем пул и перемешиваем
     pool_to_draw = pool * 2
-    random.shuffle(pool_to_draw)
+    (rng or random).shuffle(pool_to_draw)
     return pool_to_draw[:review_count]
 
 
 def calculate_sales(
-    score: float, base_price: int, market_size: int, config: BalanceConfig | None = None
+    score: float,
+    base_price: int,
+    market_size: int,
+    config: BalanceConfig | None = None,
+    *,
+    rng: random.Random | None = None,
 ) -> int:
     """Оценивает продажи (копий) на основе оценки игры.
 
@@ -155,7 +164,7 @@ def calculate_sales(
 
     potential_sales = market_size * demand_multiplier * config.base_project_income_multiplier
     # Небольшая случайность для разнообразия
-    variance = random.uniform(0.9, 1.1)
+    variance = (rng or random).uniform(0.9, 1.1)
     units_sold = int(potential_sales * variance)
 
     revenue = units_sold * base_price

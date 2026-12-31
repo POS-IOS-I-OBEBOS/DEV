@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "indie-studio-sim"
+version = "0.2.0"
+description = "Seeded Python game studio simulation with batch comparisons and an optional Pygame office"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = []
+
+[project.optional-dependencies]
+gui = ["pygame>=2.6.1,<3"]
+
+[project.scripts]
+studio-sim = "game_dev_simulator.main:main"
+studio-compare = "game_dev_simulator.experiment:main"
+
+[project.urls]
+Repository = "https://github.com/POS-IOS-I-OBEBOS/DEV"
+Issues = "https://github.com/POS-IOS-I-OBEBOS/DEV/issues"
+
+[tool.setuptools.packages.find]
+include = ["game_dev_simulator*"]
+exclude = ["game_dev_simulator.tests*"]
+namespaces = false

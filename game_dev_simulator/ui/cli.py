@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Iterable, List
+from typing import List
 
 from game_dev_simulator.core import GameSimulation
 from game_dev_simulator.core.models import Employee, GameProject

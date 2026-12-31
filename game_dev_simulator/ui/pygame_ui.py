@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import time
 import math
-from random import randint
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
@@ -282,30 +281,11 @@ class EmployeeSprite:
             pygame.draw.circle(surface, limb_color, head_center, head_radius)
             pygame.draw.circle(surface, aura_color, head_center, head_radius, width=2)
 
-            # Статус отдыха
-            if self.state == "resting":
-                rest_label = font.render("☕", True, theme.TEXT)
-                surface.blit(rest_label, (x - 6, y + body_height // 2 + 4))
-
-        # Имя и роль над персонажем
-        role_icon = {
-            "programmer": "💻",
-            "designer": "🎨",
-            "artist": "🖌",
-            "sound": "🎧",
-            "producer": "⭐",
-        }.get(self.employee.role, "👤")
-        label = font.render(f"{self.employee.name[:8]} {role_icon}", True, theme.TEXT)
-        label_rect = label.get_rect(center=(x, head_center[1] - 18))
-        surface.blit(label, label_rect)
-
-        # Комментарий о работе/отдыхе
-        status_text = "Отдыхает" if self.state == "resting" else "Работает"
-        project_note = ""
-        if self.state == "working" and project:
-            project_note = f" над {project.title[:12]}"
-        status_label = font.render(status_text + project_note, True, theme.SUBTEXT)
-        surface.blit(status_label, (x - status_label.get_width() // 2, y + body_height // 2 + 16))
+        name = self.employee.name[:9]
+        if self.state == "resting":
+            name += " · отдых"
+        label = font.render(name, True, theme.TEXT)
+        surface.blit(label, label.get_rect(center=(x, y + 36)))
 
     def get_rect(self) -> pygame.Rect:
         """Габариты спрайта для хит-теста кликов."""
@@ -374,47 +354,30 @@ class OfficeView:
 
         pad = self.theme.PANEL_PADDING
         inner = self.rect.inflate(-pad * 2, -pad * 2)
-        zone_height = inner.height // 3
-        rest_height = max(80, int(zone_height * 0.8))
+        roles = ("programmer", "designer", "artist", "sound", "producer", "rest")
+        width, height = inner.width // 2, inner.height // 3
         return {
-            "programmer": pygame.Rect(inner.x, inner.y, inner.width, zone_height),
-            "designer": pygame.Rect(inner.x, inner.y + zone_height, inner.width // 2, zone_height),
-            "artist": pygame.Rect(inner.x + inner.width // 2, inner.y + zone_height, inner.width // 2, zone_height),
-            "sound": pygame.Rect(inner.x, inner.y + zone_height * 2, inner.width // 2, zone_height - rest_height // 2),
-            "producer": pygame.Rect(
-                inner.x + inner.width // 2, inner.y + zone_height * 2, inner.width // 2, zone_height - rest_height // 2
-            ),
-            "rest": pygame.Rect(inner.x, inner.bottom - rest_height, inner.width, rest_height),
+            role: pygame.Rect(inner.x + i % 2 * width, inner.y + i // 2 * height,
+                              width - 5, height - 5)
+            for i, role in enumerate(roles)
         }
 
     def _role_label(self, role: str) -> str:
         return {
-            "programmer": "Зона программистов",
-            "designer": "Дизайн / арт",
-            "artist": "Дизайн / арт",
-            "sound": "Студия звука",
-            "producer": "Продюсерская",
-            "rest": "Зона отдыха",
+            "programmer": "Код", "designer": "Дизайн", "artist": "Арт",
+            "sound": "Звук", "producer": "Продюсер", "rest": "Отдых",
         }.get(role, "Офис")
 
     def _layout_positions(self, zone: pygame.Rect, count: int) -> List[Tuple[int, int]]:
         """Располагаем спрайты сеткой внутри зоны."""
 
-        positions: List[Tuple[int, int]] = []
-        cols = max(1, min(5, zone.width // 120))
-        spacing_x = zone.width // (cols + 1)
+        cols = min(count, max(1, zone.width // 70))
         rows = (count + cols - 1) // cols
-        spacing_y = max(60, zone.height // (rows + 1))
-        idx = 0
-        for r in range(rows):
-            y = zone.y + spacing_y * (r + 1)
-            for c in range(cols):
-                if idx >= count:
-                    break
-                x = zone.x + spacing_x * (c + 1)
-                positions.append((x, y))
-                idx += 1
-        return positions
+        return [
+            (zone.x + (2 * (i % cols) + 1) * zone.width // (2 * cols),
+             zone.y + (2 * (i // cols) + 1) * zone.height // (2 * rows))
+            for i in range(count)
+        ]
 
     def _ensure_sprites(self) -> None:
         """Создаём/обновляем спрайты сотрудников и домашние позиции по ролям."""
@@ -430,7 +393,7 @@ class OfficeView:
             for emp, pos in zip(emps, positions):
                 base_color = self.theme.role_colors.get(emp.role, self.theme.ACCENT)
                 sprite = self.employee_sprites.get(emp)
-                home_pos = pygame.Vector2(pos) + pygame.Vector2(randint(-6, 6), randint(-6, 6))
+                home_pos = pygame.Vector2(pos)
                 if not sprite:
                     sprite = EmployeeSprite(
                         emp,
@@ -466,9 +429,20 @@ class OfficeView:
             label = self._role_label(role)
             surface.blit(font.render(label, True, self.theme.SUBTEXT), (zone.x + 8, zone.y + 6))
 
+        hovered = None
         for emp, sprite in self.employee_sprites.items():
             project = self.get_employee_project(emp)
             sprite.draw(surface, font, self.theme, project)
+            if sprite.get_rect().collidepoint(pygame.mouse.get_pos()):
+                hovered = (sprite, project)
+        if hovered:
+            sprite, project = hovered
+            title = project.title[:24] if project else "Нет проекта"
+            label = font.render(title, True, self.theme.TEXT)
+            bounds = label.get_rect(midbottom=sprite.get_rect().midtop).inflate(16, 8)
+            bounds.clamp_ip(self.rect)
+            pygame.draw.rect(surface, self.theme.STATUS_BG, bounds, border_radius=6)
+            surface.blit(label, label.get_rect(center=bounds.center))
 
     def handle_click(self, pos: Tuple[int, int]) -> Optional[Employee]:
         """Возвращает сотрудника, по которому кликнули в офисе."""
@@ -501,7 +475,7 @@ class GamePygameUI:
         assets_root = Path(__file__).resolve().parents[2] / "assets" / "employee_icons"
         package_assets = Path(__file__).resolve().parent.parent / "assets" / "employee_icons"
         icons_path = assets_root if assets_root.exists() else package_assets
-        self.theme.employee_icons = load_employee_icons(icons_path) if icons_path.exists() else {}
+        self.icons_path = icons_path
         self.employee_slots: List[Tuple[pygame.Rect, int]] = []
         self.project_slots: List[Tuple[pygame.Rect, int]] = []
         self.center_project_slots: List[Tuple[pygame.Rect, int]] = []
@@ -530,6 +504,8 @@ class GamePygameUI:
     def run(self) -> None:
         pygame.init()
         screen = pygame.display.set_mode((self.theme.WINDOW_WIDTH, self.theme.WINDOW_HEIGHT))
+        if self.icons_path.exists():
+            self.theme.employee_icons = load_employee_icons(self.icons_path)
         pygame.display.set_caption("Game Dev Simulator — Управление студией")
         clock = pygame.time.Clock()
 
@@ -618,10 +594,10 @@ class GamePygameUI:
         pygame.draw.rect(surface, self.theme.STATUS_BG, bar_rect)
 
         summary = self.simulation.get_state_summary()
-        left = title_font.render(summary.get("studio", "Студия"), True, self.theme.TEXT)
+        left = title_font.render(self.simulation.studio.name, True, self.theme.TEXT)
         center = title_font.render(f"Год {summary['year']} · Неделя {summary['week']}", True, self.theme.TEXT)
-        right_cash = title_font.render(f"💰 {summary['cash']}", True, self.theme.TEXT)
-        right_rep = title_font.render(f"⭐ {summary['reputation']}", True, self.theme.TEXT)
+        right_cash = title_font.render(f"$ {summary['cash']}", True, self.theme.TEXT)
+        right_rep = title_font.render(f"Рейтинг {summary['reputation']}", True, self.theme.TEXT)
 
         surface.blit(left, (self.theme.PANEL_PADDING, 16))
         surface.blit(center, center.get_rect(center=(self.theme.WINDOW_WIDTH // 2, 16 + center.get_height() // 2)))
@@ -718,7 +694,7 @@ class GamePygameUI:
         surface.blit(header, (content_rect.x, content_rect.y))
 
         # Небольшая подпись под заголовком
-        sub = font.render("Наблюдайте за командой и кликайте по людям для выбора", True, self.theme.SUBTEXT)
+        sub = font.render("Нажмите на сотрудника для выбора", True, self.theme.SUBTEXT)
         surface.blit(sub, (content_rect.x, content_rect.y + header.get_height() + 6))
 
         office_area = content_rect.inflate(0, -header.get_height() - self.theme.PANEL_PADDING * 2)
@@ -905,9 +881,8 @@ class GamePygameUI:
             self.logs = self.logs[-self.max_logs :]
 
     def _do_next_week(self) -> None:
-        summary = self.simulation.get_state_summary()
-        self.add_log_message(f"Началась неделя {summary['year']}-{summary['week'] + 1}")
         self.simulation.run_step()
+        self.add_log_message(f"Год {self.simulation.current_year}, неделя {self.simulation.current_week}")
         self.add_log_message(f"Неделя завершена. Деньги: {self.simulation.studio.cash}")
 
     def _toggle_auto(self) -> None:
@@ -993,6 +968,8 @@ class GamePygameUI:
             self.add_log_message("Сохранение загружено")
         except FileNotFoundError:
             self.add_log_message("Сохранение не найдено")
+        except (ValueError, OSError):
+            self.add_log_message("Не удалось прочитать сохранение")
 
     def _exit_ui(self) -> None:
         self.running = False

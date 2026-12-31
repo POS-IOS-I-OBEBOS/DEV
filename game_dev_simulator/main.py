@@ -2,7 +2,6 @@
 
 import argparse
 import json
-import random
 
 from game_dev_simulator.core import (
     Employee,
@@ -14,7 +13,7 @@ from game_dev_simulator.core import (
 from game_dev_simulator.ui import GameCLI
 
 
-def build_default_simulation() -> GameSimulation:
+def build_default_simulation(seed: int | None = None) -> GameSimulation:
     """Создаёт типовую стартовую конфигурацию студии."""
 
     employees = [
@@ -63,7 +62,7 @@ def build_default_simulation() -> GameSimulation:
         projects=[project],
     )
     trend = MarketTrend(trending_genres=["RPG", "Strategy"], popular_platforms=["PC"])
-    return GameSimulation(studio, market_trend=trend)
+    return GameSimulation(studio, market_trend=trend, seed=seed)
 
 
 def main() -> None:
@@ -81,10 +80,7 @@ def main() -> None:
     args = parser.parse_args()
     if args.weeks is not None and args.weeks < 1:
         parser.error("--weeks must be positive")
-    if args.seed is not None:
-        random.seed(args.seed)
-
-    simulation = build_default_simulation()
+    simulation = build_default_simulation(seed=args.seed)
 
     if args.weeks is not None:
         for _ in range(args.weeks):

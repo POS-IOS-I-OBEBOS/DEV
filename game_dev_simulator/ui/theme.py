@@ -29,7 +29,7 @@ class Theme:
     CARD_PADDING: int = 10
     SCROLL_STEP: int = 40
     BUTTON_HEIGHT: int = 44
-    BUTTON_SPACING: int = 10
+    BUTTON_SPACING: int = 6
 
     # Шрифты
     FONT_NAME: str = "arial"

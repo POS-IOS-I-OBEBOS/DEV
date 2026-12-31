@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Sequence
 
 
-@dataclass
+@dataclass(eq=False)
 class Employee:
     """Сотрудник игровой студии с базовыми показателями навыков."""
 
@@ -18,9 +18,6 @@ class Employee:
     skill_sound: int
     salary: int
     fatigue: int = 0
-
-    # Используем хеш по идентичности, чтобы объекты можно было безопасно класть в словари UI
-    __hash__ = object.__hash__
 
     def work_on_task(self, fatigue_increase: int = 10) -> Dict[str, float]:
         """Выполняет задачу и возвращает вклад по направлениям.

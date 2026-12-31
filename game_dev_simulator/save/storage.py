@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 from typing import Any, Dict
 
 from game_dev_simulator.core import GameSimulation
@@ -32,8 +33,15 @@ def save_game(simulation: GameSimulation, filename: str = "save/game_save.json")
     if directory:
         os.makedirs(directory, exist_ok=True)
 
-    with open(filename, "w", encoding="utf-8") as file:
-        json.dump(data, file, ensure_ascii=False, indent=2)
+    # A failed write must never truncate the previous save.
+    fd, temporary = tempfile.mkstemp(dir=directory or ".")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as output:
+            json.dump(data, output, ensure_ascii=False, indent=2, allow_nan=False)
+        os.replace(temporary, filename)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
 
 
 def load_game(filename: str = "save/game_save.json") -> GameSimulation:

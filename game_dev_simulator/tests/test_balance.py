@@ -11,7 +11,6 @@ if str(ROOT) not in sys.path:
 
 from game_dev_simulator.core.balance import (
     calculate_game_score,
-    calculate_sales,
     generate_reviews,
 )
 from game_dev_simulator.core.events import handle_release_event
